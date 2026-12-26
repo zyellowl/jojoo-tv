@@ -16,9 +16,14 @@ import kotlin.math.abs
 
 /** Audio renderer and frame callbacks execute on the same ExoPlayer playback thread. */
 @UnstableApi
-internal class SyncRenderers(context: Context, private val recover: () -> Unit) :
-    DefaultRenderersFactory(context) {
+internal class SyncRenderers(
+    context: Context,
+    private val onStable: () -> Unit,
+    private val recover: () -> Unit
+) : DefaultRenderersFactory(context) {
     private val drift = VideoDrift()
+    private val stable = StableSync()
+    private var awaitingLock = false
     private var heardUs = C.TIME_UNSET
     private var sampleNs = 0L
     private var speed = 1f
@@ -30,6 +35,7 @@ internal class SyncRenderers(context: Context, private val recover: () -> Unit) 
     private fun invalidateClock() {
         heardUs = C.TIME_UNSET
         drift.reset()
+        stable.reset()
     }
 
     val video = VideoFrameMetadataListener { ptsUs, releaseNs, _, _ ->
@@ -40,7 +46,15 @@ internal class SyncRenderers(context: Context, private val recover: () -> Unit) 
             releaseNs != C.TIME_UNSET && abs(releaseNs - now) <= 200_000_000L) {
             val audioUs = heardUs + ((releaseNs - sampleNs) / 1000.0 * speed).toLong()
             val skew = ptsUs - audioUs
-            if (drift.observe(now,skew)) recover()
+            if (drift.observe(now, skew)) {
+                awaitingLock = true
+                recover()
+            }
+            if (awaitingLock && stable.observe(now, skew)) {
+                awaitingLock = false
+                stable.reset()
+                onStable()
+            }
             samples++
             totalUs += abs(skew)
             peakUs = maxOf(peakUs,abs(skew))
@@ -52,7 +66,10 @@ internal class SyncRenderers(context: Context, private val recover: () -> Unit) 
                 samples = 0
                 reportNs = now
             }
-        } else drift.reset()
+        } else {
+            drift.reset()
+            stable.reset()
+        }
     }
 
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean,

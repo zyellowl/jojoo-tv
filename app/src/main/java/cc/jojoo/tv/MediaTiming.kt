@@ -8,11 +8,13 @@ internal class PcmTimeline {
     private var frames = 0L
     private var side = 0
     private var count = 0
+    private var offFrames = 0L
 
     fun reset() {
         originUs = Long.MIN_VALUE
         frames = 0
         count = 0
+        offFrames = 0
         side = 0
     }
 
@@ -20,19 +22,25 @@ internal class PcmTimeline {
     fun submit(ptsUs: Long, frameCount: Int, rate: Int): Boolean {
         if (rate <= 0 || frameCount <= 0 || ptsUs < 0) return false
         if (originUs == Long.MIN_VALUE) originUs = ptsUs
-        val errorUs = ptsUs - originUs - frames * 1_000_000 / rate
+        val errorUs = ptsUs - originUs - frames * 1_000_000L / rate
         val direction = when {
-            errorUs >= 65_000 -> 1
-            errorUs <= -65_000 -> -1
+            errorUs >= 45_000 -> 1
+            errorUs <= -45_000 -> -1
             else -> 0
         }
+        if (direction != side || direction == 0) offFrames = 0
+        if (direction != 0) offFrames += frameCount
         count = if (direction == 0) 0 else if (side == direction) count + 1 else 1
         side = direction
         // Media3 already handles large discontinuities. Follow its new epoch too.
-        val rebase = abs(errorUs) > 200_000 || count >= 5
+        // Catch gradual drift within roughly one 24 fps frame. Give smaller
+        // offsets 250 ms of *decoded audio*, independent of packet sizes.
+        val persistent = count >= 5 && (abs(errorUs) >= 65_000 || offFrames * 4 >= rate)
+        val rebase = abs(errorUs) > 200_000 || persistent
         if (rebase) {
             originUs = ptsUs
             frames = 0
+            offFrames = 0
             count = 0
         }
         frames += frameCount
@@ -70,5 +78,52 @@ internal class VideoDrift {
         if (samples < 12 || nowNs - firstNs < 2_500_000_000L) return false
         reset()
         return true
+    }
+}
+
+
+/** Evidence of actual lock, independent of how many seconds the player ran. */
+internal class StableSync {
+    private var sinceNs = Long.MIN_VALUE
+    private var lastNs = 0L
+
+    fun reset() {
+        sinceNs = Long.MIN_VALUE
+    }
+
+    fun observe(nowNs: Long, skewUs: Long): Boolean {
+        if (skewUs !in -75_000L..75_000L) {
+            reset()
+            return false
+        }
+        if (sinceNs == Long.MIN_VALUE || nowNs - lastNs !in 0L..500_000_000L) sinceNs = nowNs
+        lastNs = nowNs
+        return nowNs - sinceNs >= 15_000_000_000L
+    }
+}
+
+/** Main-thread guard. A successful recovery makes later episodes eligible again. */
+internal class RecoveryWindow {
+    private var nextMs = 0L
+    private var attempts = 0
+
+    fun defer(nowMs: Long) {
+        nextMs = maxOf(nextMs, nowMs + 5_000)
+    }
+
+    fun tryRecover(nowMs: Long): Boolean {
+        if (attempts >= 2 || nowMs < nextMs) return false
+        attempts++
+        nextMs = nowMs + 60_000
+        return true
+    }
+
+    fun stable() {
+        attempts = 0
+    }
+
+    fun reset() {
+        attempts = 0
+        nextMs = 0
     }
 }

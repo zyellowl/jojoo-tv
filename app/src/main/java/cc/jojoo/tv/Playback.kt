@@ -29,21 +29,20 @@ internal class Playback(private val context: Context, private val present: () ->
         .setUserAgent("Mozilla/5.0 (Linux; Android TV) jojoo/1.0")
         .setConnectTimeoutMs(8000).setReadTimeoutMs(10000)
         .setAllowCrossProtocolRedirects(true)
-    private var nextRealignMs = 0L
-    private var realigns = 0
+    private val recovery = RecoveryWindow()
     private fun newPlayer(): ExoPlayer {
         lateinit var instance: ExoPlayer
-        val renderers = SyncRenderers(context) {
+        val renderers = SyncRenderers(context, onStable = {
+            handler.post { if (instance === engine) recovery.stable() }
+        }) {
             handler.post {
                 val now = SystemClock.elapsedRealtime()
                 if (instance === engine && active && !waiting && !paused && retryAt == 0L &&
                     instance.isPlaying && !instance.isCurrentMediaItemLive && instance.isCurrentMediaItemSeekable &&
-                    now >= nextRealignMs && realigns < 2) {
+                    recovery.tryRecover(now)) {
                     // Reset both decoders together at the current position, never
                     // jump to the live edge or change speed to compensate for drift.
                     val here = instance.currentPosition
-                    nextRealignMs = now + 60_000
-                    realigns++
                     lastProgress = now
                     Log.w("jojoo-sync","Persistent skew, restoring both renderers")
                     // An exact same-millisecond seek can be ignored by Media3.
@@ -150,7 +149,7 @@ internal class Playback(private val context: Context, private val present: () ->
         active = true
         failed = false
         if (attempts == 0) notice = ""
-        nextRealignMs = lastProgress + 5000
+        recovery.defer(lastProgress)
         player.setMediaItem(item.build(), if (live) C.TIME_UNSET else resumeMs)
         player.playWhenReady = !paused
         player.prepare()
@@ -228,7 +227,7 @@ internal class Playback(private val context: Context, private val present: () ->
         retryAt = 0
         resumeMs = 0
         attempts = 0
-        realigns = 0
+        recovery.reset()
         waiting = false
         handler.removeCallbacks(checkProgress)
         releasePlayer()
@@ -265,7 +264,7 @@ internal class Playback(private val context: Context, private val present: () ->
     private fun seek(ms: Long) {
         resumeMs = if (length > 0) ms.coerceIn(0,length) else ms.coerceAtLeast(0)
         lastProgress = SystemClock.elapsedRealtime()
-        nextRealignMs = maxOf(nextRealignMs,lastProgress + 5000)
+        recovery.defer(lastProgress)
         if (active && !waiting && retryAt == 0L) player.seekTo(resumeMs)
     }
     fun skip(delta: Long) { seek(position + delta); view?.showController() }

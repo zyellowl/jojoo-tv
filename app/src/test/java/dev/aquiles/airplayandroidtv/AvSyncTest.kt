@@ -8,8 +8,8 @@ import kotlin.math.abs
 class AvSyncTest {
     @Before fun reset() = AvSync.reset()
 
-    @Test fun tracksAnHourOfClockMismatchAndNoisyHeadReadings() {
-        repeat(180_000) {
+    @Test fun tracksThreeHoursOfClockMismatchAndNoisyHeadReadings() {
+        repeat(540_000) {
             val now = 2_000_000_000L + it * 20_000_000L
             val remote = 1_700_000_000_000_000_000L + it * 20_004_000L
             val output = now + 85_000_000L
@@ -52,5 +52,31 @@ class AvSyncTest {
         assertFalse(pcm.offer(ByteArray(38404), 0))
         assertTrue(pcm.offer(data, 0))
         assertFalse(pcm.drain({ _, _, _ -> -6 }) { _, _ -> fail() })
+    }
+
+    @Test fun badTimestampDoesNotDropLockButANewRouteCanSettle() {
+        val now = 20_000_000_000L
+        AvSync.audio(now, now + 85_000_000L, now)
+        for (frame in 1..4) {
+            val t = now + frame * 10_000_000L
+            AvSync.audio(t, t + 410_000_000L, t)
+            val delay = if (frame == 4) 410_000_000L else 85_000_000L
+            assertEquals(t + delay, AvSync.mapToLocalPlaybackNs(t, t))
+        }
+    }
+
+    @Test fun fallbackSurvivesStaleTimestampsAndHeadWrap() {
+        val time = 10_800_000_000_000L
+        val total = 48_000L * 10_800
+        assertEquals(time + 50_000_000L,
+            outputTimeNs(time, total, 48_000, time, total - 2400) { error("unexpected fallback") })
+        for (frames in listOf(total, 0x8000_0500L, 0x1_0000_0500L)) {
+            val head = (frames - 2400).toInt()
+            for (badStamp in listOf(null, time, time - 900_000_000L)) {
+                assertEquals(time + 50_000_000L,
+                    outputTimeNs(time, frames, 48_000, badStamp, frames - 40_000) { head })
+            }
+        }
+        assertNull(outputTimeNs(time, 0, 48_000, time, 4800) { 4800 })
     }
 }

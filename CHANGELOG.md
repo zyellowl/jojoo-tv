@@ -1,5 +1,15 @@
 # 版本记录 / Changelog
 
+## [1.2.1](https://github.com/zyellowl/jojoo-tv/releases/tag/v1.2.1) · 2026-12-26
+
+- 点播在音画恢复稳定 15 秒后可再次处理后续偏移。对持续的小幅音频时间戳偏差提前校正。重新连接时保留两次恢复操作之间的冷却时间。
+- 镜像在音频时间戳失效时使用已播放的采样位置，过滤单次时间跳变，让视频跟随高延迟音频输出。
+- 增加三小时模拟时钟、长片时间点检查以及带编号的声画标记。[测试方法和结果](tests/LONGPLAY.md)
+
+- On-demand playback can recover from later episodes after 15 seconds of stable sync. It corrects small persistent timestamp errors earlier and retains the cooldown across network retries.
+- Mirroring falls back to the playback head when timestamps fail, rejects isolated clock jumps and follows higher-latency audio outputs.
+- Added three-hour clock simulations, long-video checkpoints and matching marker IDs for sound and picture. [Method and results](tests/LONGPLAY.md)
+
 ## [1.2.0](https://github.com/zyellowl/jojoo-tv/releases/tag/v1.2.0) · 2026-12-26
 
 - **视频投屏**　升级 Media3 至 1.9.4。对照采样数和播放时间，修正短音频缺口造成的持续偏移。跳转、换片和暂停时清理旧时钟数据。

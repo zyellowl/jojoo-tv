@@ -1,8 +1,8 @@
 # jojoo · An open-source receiver for Android TV
 
-[简体中文](README.md)　·　**English**　·　[Download APK](https://github.com/zyellowl/jojoo-tv/releases/latest)　·　[Test results](tests/SYNC.md)　·　[Report an issue](https://github.com/zyellowl/jojoo-tv/issues/new/choose)
+[简体中文](README.md)　·　**English**　·　[Download APK](https://github.com/zyellowl/jojoo-tv/releases/latest)　·　[Test results](tests/LONGPLAY.md)　·　[Report an issue](https://github.com/zyellowl/jojoo-tv/issues/new/choose)
 
-Install jojoo on a TV or set-top box. Send a video from a **DLNA** app, or use **AirPlay screen mirroring** to share a screen. Both receivers can wait for connections at the same time. The TV shows one session at a time. Version 1.2.0 has a Simplified Chinese TV interface. The remote guide below translates the labels you need.
+Install jojoo on a TV or set-top box. Send a video from a **DLNA** app, or use **AirPlay screen mirroring** to share a screen. Both receivers can wait for connections at the same time. The TV shows one session at a time. Version 1.2.1 has a Simplified Chinese TV interface. The remote guide below translates the labels you need.
 
 ![The video receiver waiting for a connection in the Android TV emulator](docs/images/standby.png)
 
@@ -18,7 +18,7 @@ A TV icon can also mean a vendor-specific service. Some commercial apps require 
 
 ## Device and version requirements
 
-**Release 1.2.0** · Android package `cc.jojoo.tv` · One APK for both ARM architectures
+**Release 1.2.1** · Android package `cc.jojoo.tv` · One APK for both ARM architectures
 
 | Device or environment | OS and ABI | Evidence |
 | --- | --- | --- |
@@ -41,14 +41,14 @@ adb shell getprop ro.product.cpu.abilist
 
 ## Install or update
 
-1. Download `jojoo-1.2.0.apk` from [Releases](https://github.com/zyellowl/jojoo-tv/releases/latest). To verify the download, put `SHA256SUMS` beside it and run `shasum -a 256 -c SHA256SUMS`.
+1. Download `jojoo-1.2.1.apk` from [Releases](https://github.com/zyellowl/jojoo-tv/releases/latest). To verify the download, put `SHA256SUMS` beside it and run `shasum -a 256 -c SHA256SUMS`.
 2. Open the APK in your TV's file manager, for example from a USB drive. Allow installation from that source if prompted. Launch **jojoo** once from the TV app list.
 3. Wait for the TV's LAN address to appear. Choose **jojoo** on the sender. For manual operation, leave the special display permission off and open the TV app before casting.
 
 With a paired ADB device, replace `TV_SERIAL` with the identifier from `adb devices`. The second command opens the player on the TV.
 
 ```sh
-adb -s TV_SERIAL install -r jojoo-1.2.0.apk
+adb -s TV_SERIAL install -r jojoo-1.2.1.apk
 adb -s TV_SERIAL shell am start -W -n cc.jojoo.tv/.CastActivity
 ```
 
@@ -74,9 +74,9 @@ Updates signed with the same key preserve app settings. A local debug build uses
 
 ## How does the receiver keep audio and video in sync?
 
-- **DLNA video** compares decoded sample counts with source timestamps. Several consecutive mismatches trigger a clock correction. If video timing still differs from the audio clock by at least 150 ms for 2.5 seconds, the player can seek back to its current position on seekable video on demand. This fallback is limited to two attempts per item, at least a minute apart. It skips live streams.
-- **Screen mirroring** schedules pictures against Android audio output progress. A partial write keeps the remaining samples for the next write. A backlog above 200 ms clears stale audio to return to the live stream. Video can also run without audio.
-- **Troubleshooting** Compare the TV speakers with Bluetooth or a soundbar if the delay stays constant. For drift, report the casting method, time to onset, which stream leads and what happens after pause or seek. [Sync tests and limitations](tests/SYNC.md)
+- **DLNA video** compares decoded sample counts with source timestamps. Several consecutive mismatches trigger a clock correction. If video timing still differs from the audio clock by at least 150 ms for 2.5 seconds, the player can seek back to its current position on seekable video on demand. Two attempts are allowed per unresolved episode, at least a minute apart. After 15 seconds of stable sync, later episodes can trigger recovery again. Live streams are excluded.
+- **Screen mirroring** schedules pictures against Android audio output progress. It falls back to the playback head when timestamps become unreliable and confirms large clock changes across multiple readings. A partial write keeps the remaining samples for the next write. A backlog above 200 ms clears stale audio to return to the live stream. Video can also run without audio.
+- **Troubleshooting** Compare the TV speakers with Bluetooth or a soundbar if the delay stays constant. For drift, report the casting method, time to onset, which stream leads and what happens after pause or seek. [Sync tests and limitations](tests/LONGPLAY.md)
 
 ## How recovery works
 

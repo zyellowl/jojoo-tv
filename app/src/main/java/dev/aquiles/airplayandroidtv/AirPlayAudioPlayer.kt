@@ -252,16 +252,16 @@ class AirPlayAudioPlayer {
         }) { pts, written ->
             val hasStamp = track.getTimestamp(timestamp)
             val now = System.nanoTime()
-            val valid = hasStamp && now - timestamp.nanoTime in -50_000_000L..250_000_000L &&
-                timestamp.framePosition in 0..written
-            val head = if (valid) timestamp.framePosition else track.playbackHeadPosition.toLong() and 0xffffffffL
-            val baseNs = if (valid) timestamp.nanoTime else now
-            val queuedFrames = (written - head) and 0xffffffffL
-            if (queuedFrames <= pending.rate) {
-                val audibleNs = baseNs + queuedFrames * 1_000_000_000L / pending.rate
+            var usedHead = false
+            val audibleNs = outputTimeNs(now, written, pending.rate,
+                if (hasStamp) timestamp.nanoTime else null, timestamp.framePosition) {
+                usedHead = true
+                track.playbackHeadPosition
+            }
+            if (audibleNs != null) {
                 AvSync.audio(pts, audibleNs, now)
                 if (now - lastReport >= 15_000_000_000L) {
-                    Log.i("jojoo-sync", "mirror written=$written timestamp=$valid queueMs=${(audibleNs - now) / 1_000_000}")
+                    Log.i("jojoo-sync", "mirror written=$written timestamp=${!usedHead} queueMs=${(audibleNs - now) / 1_000_000}")
                     lastReport = now
                 }
             }
