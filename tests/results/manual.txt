@@ -1,0 +1,19 @@
+    1.0s jojoo services 3
+    3.0s TransportState.TRANSITIONING 00:00:00 of 00:00:00 segments 0 503s 0
+    5.2s TransportState.TRANSITIONING 00:00:00 of 00:00:24 segments 0 503s 0
+    7.3s TransportState.PLAYING 00:00:01 of 00:00:24 segments 0 503s 0
+    9.3s TransportState.PLAYING 00:00:03 of 00:00:24 segments 0 503s 0
+    9.5s TransportState.PAUSED_PLAYBACK 00:00:03 of 00:00:24 segments 0 503s 0
+   12.5s TransportState.PAUSED_PLAYBACK 00:00:03 of 00:00:24 segments 0 503s 0
+   15.6s TransportState.PLAYING 00:00:14 of 00:00:24 segments 0 503s 0
+   15.7s TransportState.PLAYING 00:00:15 of 00:00:24 segments 0 503s 0
+   15.9s TransportState.STOPPED 00:00:00 of 00:00:00 segments 0 503s 0
+   15.9s MP4 and remote control PASS
+   17.9s TransportState.PLAYING 00:00:00 of 00:15:00 segments 3 503s 0
+   20.0s TransportState.PLAYING 00:00:02 of 00:15:00 segments 7 503s 0
+   20.1s TransportState.PLAYING 00:00:02 of 00:15:00 segments 7 503s 0
+   20.1s controller idle for 12 seconds
+   32.1s TransportState.PLAYING 00:00:14 of 00:15:00 segments 33 503s 0
+   32.1s unattended playback advanced 12 s; clock difference 0 s
+   32.2s TransportState.STOPPED 00:00:00 of 00:00:00 segments 33 503s 0
+   32.2s PASS

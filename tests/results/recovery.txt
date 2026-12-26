@@ -1,0 +1,27 @@
+Background state and display focus PASS TransportState.STOPPED
+    0.5s jojoo services 3
+    2.6s TransportState.PLAYING 00:00:00 of 00:00:24 segments 0 503s 0
+    4.7s TransportState.PLAYING 00:00:02 of 00:00:24 segments 0 503s 0
+    4.7s TransportState.PAUSED_PLAYBACK 00:00:02 of 00:00:24 segments 0 503s 0
+    7.8s TransportState.PAUSED_PLAYBACK 00:00:02 of 00:00:24 segments 0 503s 0
+   10.8s TransportState.PLAYING 00:00:14 of 00:00:24 segments 0 503s 0
+   10.8s TransportState.PLAYING 00:00:14 of 00:00:24 segments 0 503s 0
+   10.9s TransportState.STOPPED 00:00:00 of 00:00:00 segments 0 503s 0
+   10.9s MP4 and remote control PASS
+   12.9s TransportState.PLAYING 00:00:01 of 00:15:00 segments 5 503s 0
+   14.9s TransportState.PLAYING 00:00:03 of 00:15:00 segments 10 503s 0
+   15.0s TransportState.PLAYING 00:00:03 of 00:15:00 segments 10 503s 0
+   15.0s controller idle for 12 seconds
+   27.0s TransportState.PLAYING 00:00:15 of 00:15:00 segments 33 503s 0
+   27.0s unattended playback advanced 12 s; clock difference 0 s
+   27.0s source offline
+   92.0s TransportState.TRANSITIONING 00:01:05 of 00:00:00 segments 33 503s 14
+   97.0s TransportState.TRANSITIONING 00:01:05 of 00:00:00 segments 33 503s 16
+   97.0s source restored, no Play or Seek sent
+  100.1s TransportState.PLAYING 00:01:06 of 00:15:00 segments 35 503s 16
+  103.1s TransportState.PLAYING 00:01:09 of 00:15:00 segments 41 503s 16
+  103.1s recovery PASS
+  103.1s TransportState.STOPPED 00:00:00 of 00:00:00 segments 41 503s 16
+  103.2s PASS
+Background state and display focus PASS TransportState.STOPPED
+Automatic display and return to standby PASS
