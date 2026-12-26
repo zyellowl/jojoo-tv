@@ -24,11 +24,15 @@ The source repeats a 32-second sequence of 800 pictures and 1,500 AAC packets wi
 
 ```sh
 python tests/longplay/source.py "$work/media"
-python tests/longplay/dlna.py "$work/media" "$work/continuous" --seconds 2520
+python tests/longplay/dlna.py "$work/media" "$work/continuous" --seconds 2530
 python tests/longplay/measure.py "$work/continuous"
 python tests/longplay/dlna.py "$work/media" "$work/positions" --spot
 python tests/longplay/measure.py "$work/positions" --spot
 ```
+
+在 DLNA 连续测试命令末尾加 `--light` 可用 160×90、24 fps 录屏。接收端仍播放同一部 640×360、25 fps 的影片。播放进度和标记配对规则不变。
+
+Append `--light` to the continuous DLNA command for 160×90 capture at 24 fps. Playback stays at 640×360 and 25 fps. The progress and marker checks are unchanged.
 
 ## 全片解码与时钟验证 / Full decode and clock checks
 
@@ -79,3 +83,7 @@ Three bits in the picture and the tone frequency carry the same ID, repeating ev
 连续测试要求有效配对达到录制秒数的 90%，每个完整分钟至少配对 48 次。如果某分钟时间差中位数相对首分钟变化达到 60 毫秒，或绝对值达到 120 毫秒，脚本会报告异常。抽测只汇报数据。编号循环无法排除整周期错位。脚本阈值用于回归测试，不能代替实际扬声器和面板测量。
 
 Continuous tests require at least 90% coverage and 48 pairs per full minute. A minute median changing by 60 ms from the first minute or reaching an absolute offset of 120 ms triggers a regression alert. Spot checks report values only. An offset equal to a complete ID cycle cannot be ruled out. These are test thresholds. Actual panel and speaker delay needs a physical measurement.
+
+脚本另列出绝对偏差达到 120 毫秒的标记数。连续至少三个标记朝同一方向超限、相邻间隔不超过 1.6 秒时，报告起止时间和峰值。这些短时告警独立于分钟中位数检查。
+
+The analyzer also counts individual offsets of at least 120 ms. It lists the start, end and peak of runs of at least three such markers in the same direction, spaced at most 1.6 seconds apart. These short-term alerts are separate from the minute median check.

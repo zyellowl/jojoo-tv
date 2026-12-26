@@ -9,6 +9,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import java.nio.ByteBuffer
@@ -74,7 +75,11 @@ internal class SyncRenderers(
 
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean,
                                 enableAudioOutputPlaybackParams: Boolean): AudioSink {
-        val sink = checkNotNull(super.buildAudioSink(context,enableFloatOutput,enableAudioOutputPlaybackParams))
+        val sink = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+            .setAudioOutputProvider(ClockedAudioProvider(context))
+            .build()
         return object : ForwardingAudioSink(sink) {
             private val timeline = PcmTimeline()
             private var frameBytes = 0

@@ -132,6 +132,23 @@ def analyze(path):
     }
 
 
+def excursions(paired):
+    """Report short runs of late audio/video that minute medians can hide."""
+    runs = []
+    current = []
+    for t, delta in paired:
+        if current and (
+            t - current[-1][0] > 1.6 or delta * current[-1][1] <= 0 or abs(delta) < 120
+        ):
+            runs.append(current)
+            current = []
+        if abs(delta) >= 120:
+            current.append((t, delta))
+    if current:
+        runs.append(current)
+    return runs
+
+
 def report(folder, spot, sampled=False):
     paired = []
     total = 0
@@ -159,6 +176,17 @@ def report(folder, spot, sampled=False):
     )
     if spot:
         return
+    runs = excursions(paired)
+    print("Markers at or above 120 ms", sum(map(len, runs)))
+    for run in runs:
+        if len(run) >= 3:
+            print(
+                "Offset alert, seconds, markers, signed peak ms",
+                round(run[0][0], 1),
+                round(run[-1][0], 1),
+                len(run),
+                max((x for _, x in run), key=abs),
+            )
     # Check each full minute, including the middle. A good endpoint alone
     # cannot rule out a large offset that was subsequently corrected.
     medians = []

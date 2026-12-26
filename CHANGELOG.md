@@ -1,6 +1,12 @@
 # 版本记录 / Changelog
 
-## [1.2.1](https://github.com/zyellowl/jojoo-tv/releases/tag/v1.2.1) · 2026-12-26
+## [1.2.2](https://github.com/zyellowl/jojoo-tv/releases/tag/v1.2.2) · 2026-12-26
+
+- 对视频 App 投屏的普通 PCM 输出，每隔约 100 毫秒复查设备时钟。当音频设备的延迟突然变化时，连续确认三个读数后临时跟随设备的实际进度。保留 1.2.1 的长片和镜像改动。
+- For regular PCM output during DLNA playback, recheck the device clock about every 100 ms. After three consistent readings confirm a change in output delay, temporarily follow the updated playout position. Includes the long-playback and mirroring changes from 1.2.1.
+- [长片测试数据与限制 / Results and limitations](tests/LONGPLAY.md)
+
+## [1.2.1](https://github.com/zyellowl/jojoo-tv/commit/2d817eed73a061f3187d06f88e6f8384e2881424) · 2026-12-26 · 测试版本 / Test build
 
 - 点播在音画恢复稳定 15 秒后可再次处理后续偏移。对持续的小幅音频时间戳偏差提前校正。重新连接时保留两次恢复操作之间的冷却时间。
 - 镜像在音频时间戳失效时使用已播放的采样位置，过滤单次时间跳变，让视频跟随高延迟音频输出。

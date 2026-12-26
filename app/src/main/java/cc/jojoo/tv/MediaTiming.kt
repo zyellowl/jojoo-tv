@@ -127,3 +127,66 @@ internal class RecoveryWindow {
         nextMs = 0
     }
 }
+
+/**
+ * Cross-check Media3's extrapolated playout clock against a fresh PCM output
+ * timestamp. Once the clocks agree, three advancing samples must agree on
+ * a new origin before we temporarily follow it. No edits to the audio itself.
+ */
+internal class OutputClock {
+    private var lastStampUs = Long.MIN_VALUE
+    private var lastOriginUs = 0L
+    private var lastDeltaUs = 0L
+    private var confirmedUs = 0L
+    private var stableSamples = 0
+    private var aligned = false
+    private var correctionOriginUs: Long? = null
+    private var lastPositionUs = 0L
+    val correcting get() = correctionOriginUs != null
+
+    fun reset() {
+        lastStampUs = Long.MIN_VALUE
+        stableSamples = 0
+        aligned = false
+        correctionOriginUs = null
+        lastPositionUs = 0
+    }
+
+    fun sample(nowUs: Long, baseUs: Long, stampUs: Long, frames: Long, rate: Int) {
+        if (rate <= 0 || frames !in 1..0xffff_ffffL ||
+            stampUs <= lastStampUs || nowUs - stampUs !in -50_000..250_000L) {
+            stableSamples = 0
+            return
+        }
+        val originUs = frames * 1_000_000L / rate - stampUs
+        val deltaUs = originUs + nowUs - baseUs
+        if (abs(deltaUs) > 600_000) {
+            stableSamples = 0
+            return
+        }
+        if (stableSamples == 0 || stampUs - lastStampUs > 300_000 ||
+            abs(originUs - lastOriginUs) > 20_000 || abs(deltaUs - lastDeltaUs) > 20_000) {
+            stableSamples = 0
+        }
+        lastStampUs = stampUs
+        lastOriginUs = originUs
+        lastDeltaUs = deltaUs
+        stableSamples++
+        if (abs(deltaUs) <= 20_000) {
+            correctionOriginUs = null
+            if (stableSamples >= 3) aligned = true
+        } else if (aligned && stableSamples >= 3 &&
+            (abs(deltaUs) >= 65_000 || correcting)) {
+            correctionOriginUs = originUs
+            confirmedUs = nowUs
+        }
+    }
+
+    fun positionUs(nowUs: Long, baseUs: Long): Long {
+        if (correcting && nowUs - confirmedUs > 500_000) correctionOriginUs = null
+        // While Media3 catches up, hold an early picture instead of rewinding.
+        val position = correctionOriginUs?.let { nowUs + it } ?: baseUs
+        lastPositionUs = maxOf(lastPositionUs, position)
+        return lastPositionUs
+    }
+}

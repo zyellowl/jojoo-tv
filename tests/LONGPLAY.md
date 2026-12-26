@@ -1,4 +1,4 @@
-# jojoo 1.2.1 · 长片音画同步 / Long playback
+# jojoo 1.2.2 · 长片音画同步 / Long playback
 
 2026-12-26 · [复现步骤 / Reproduce](longplay/README.md) · [1.2.0 对照 / Prior tests](SYNC.md)
 
@@ -6,13 +6,23 @@
 
 **Scope** The full three-hour offline decode and simulated clocks passed. Physical TV checks covered installation and discovery in standby. A three-hour measurement of a TV panel and speakers remains outstanding.
 
+## 视频投屏的设备时钟 / DLNA output clock
+
+1.2.1 连续实播时，在约 32 分 25 秒到 32 分 36 秒的 11 组标记上，录屏中的声音连续晚了至少 120 毫秒，最大 298 毫秒。查看播放器时钟实现后发现，Media3 1.9.4 的 AudioTimestampPoller 在时钟稳定后，常规轮询间隔为 10 秒。在延迟变化后，播放器可能暂时沿用旧的音频位置估计。
+
+During continuous playback with 1.2.1, 11 consecutive markers near 32:25–32:36 showed late audio, up to 298 ms. Media3 1.9.4's AudioTimestampPoller normally polls every ten seconds once the timestamp is advancing. A change in output latency can leave the player extrapolating from a previous reading.
+
+1.2.2 只对普通 PCM 输出增加设备时钟检查。两套时钟先要对齐，之后每隔约 100 毫秒读取一次 AudioTrack 时间戳。连续三个有效读数确认时间差达到约 65 毫秒后，临时使用新的播放进度。时间戳失效时恢复默认估算。不会修改音频内容、倒播画面或强制跳转。模拟 280 毫秒延迟跳变的回归测试要求 400 毫秒后位置已对齐。这个时限适用于单元测试中的时钟模型。
+
+Version 1.2.2 adds a check for regular PCM output. Once the clocks have agreed, it samples AudioTrack roughly every 100 ms. Three consistent readings confirming a discrepancy of around 65 ms or more allow the new position to guide playback temporarily. Unreliable readings fall back to the default estimate. This check makes no audio edits, backwards jumps or forced seeks. In the simulated 280 ms delay regression, the test requires the position to match after 400 ms. This bound applies to the test clock model.
+
 ## 三小时全片解码 / Three-hour offline decode
 
-FFprobe 对同一部三小时 HLS 测试片解码。片源为 640×360、25 fps 的 H.264 视频，配 48 kHz 双声道 AAC。画面和提示音每 32 秒循环，整部影片时间戳连续递增。十处各移除 128 毫秒的音频，保留后续时间戳。将 270,002 个画面时间戳和 506,190 个音频帧的时间戳、采样数送入 [TraceCheck](longplay/TraceCheck.java)，分别加载两个版本的同步代码。
+FFprobe 对同一部三小时 HLS 测试片解码。片源为 640×360、25 fps 的 H.264 视频，配 48 kHz 双声道 AAC。画面和提示音每 32 秒循环，整部影片时间戳连续递增。十处各移除 128 毫秒的音频，保留后续时间戳。将 270,002 个画面时间戳和 506,190 个音频帧的时间戳、采样数送入 [TraceCheck](longplay/TraceCheck.java)，分别加载各版本的同步代码。
 
 FFprobe decoded a three-hour HLS video with a repeating 32-second pattern, H.264 at 640×360 and 25 fps, and 48 kHz stereo AAC. Ten groups of missing audio packets leave 128 ms gaps in the timestamps. The runner used 270,002 video timestamps and 506,190 audio frames with their sample counts, testing each version of the clock code against the same input.
 
-| 检查 / Check | 1.2.0 | 1.2.1 |
+| 检查 / Check | 1.2.0 | 1.2.1 / 1.2.2 |
 | --- | ---: | ---: |
 | 缺口校正信号 / Gap signals | 10/10 | 10/10 |
 | 最长检测时间 / Max media time to signal | 85.334 ms | 85.334 ms |
@@ -29,7 +39,17 @@ The first two rows use the decoded source. Detection time starts at the first fr
 
 The recorder captures a flash and tone with matching IDs. Positive offsets mean audio first. Negative offsets mean audio late. Measurements include capture latency, and the initial offset changes across runs. A universal correction based on these recordings would be unreliable.
 
-### 早期连续播放 / Interrupted continuous runs
+### DLNA · 同一部影片连续播放 / Continuous playback from the start
+
+全程由独立控制器每约 10 秒核实一次播放位置，没有手动跳转。测试时长 2,530 秒。影片前 42 分钟含五处 128 毫秒音频缺口。连续三个或更多同向标记偏差达到 120 毫秒记为一次短时告警。短时告警和分钟中位数分开报告。
+
+An independent controller polled progress roughly every ten seconds for a target of 2,530 seconds, with no manual seeking. The first 42 minutes contain five 128 ms audio gaps. Three or more consecutive offsets of at least 120 ms in the same direction count as one short-term alert. These are reported separately from minute medians.
+
+1.2.1 用 320×180、30 fps 录屏。1.2.2 首轮沿用这套录制设置，约第 19 分钟反复缓冲，播放进度落后约 27 秒。控制器按 20 秒的限制中止，判为未通过，中断前的结果单独记录。此轮已完成的 6 段录屏共配对 1,073 组，5 组偏差绝对值达到 120 毫秒，没有连续三个标记超限。
+
+Version 1.2.1 used 320×180 capture at 30 fps. On the first 1.2.2 run with the same capture settings, repeated buffering near minute 19 led to a 27-second progress deficit. The controller stopped the run at its 20-second tolerance. This was a failed run. The six completed recordings had 1,073 matches, five individual offsets of at least 120 ms and no runs of three.
+
+### 1.2.1 · 早期连续播放 / Interrupted continuous runs
 
 | 模式 / Mode | 有效录制 / Recorded | 配对 / Pairs | 首分钟 / First 60 s | 末分钟 / Last 60 s |
 | --- | ---: | ---: | ---: | ---: |
@@ -41,7 +61,7 @@ The recorder captures a flash and tone with matching IDs. Positive offsets mean 
 
 The emulators exited early during these runs. With two AVDs running together, DLNA exceeded the 120 ms absolute median threshold in minutes 5–7. Mirror minute 7 matched 45 markers against a minimum of 48. The mirror also logged audio backlog resets. These attempts did not pass the full test. Durations are separate.
 
-### DLNA 点播抽测 / Seek checkpoints
+### 1.2.1 · DLNA 点播抽测 / Seek checkpoints
 
 在同一部影片中跳转，每次等待约 3 秒后录制 36 秒。7 处共配对 253 组，时间差中位数 −110.2 毫秒，绝对值第 95 百分位为 143.3 毫秒。覆盖到的 5 处音频缺口均有校正日志。第 3 和第 6 段偏差中位数的绝对值超过 120 毫秒。这些窗口能检查长时间戳和跳转后恢复，不能验证连续运行造成的累积偏差。
 
@@ -56,3 +76,22 @@ Each seek in the same movie was followed by a roughly three-second wait and 36 s
 | 01:59:20 | −98.4 | −105.9 | −95.1 |
 | 02:28:40 | −123.3 | −139.3 | −116.1 |
 | 02:57:40 | −106.0 | −108.9 | −95.0 |
+
+### 1.2.1 · AirPlay · 连续镜像 42 分钟 / 42-minute mirror session
+
+1.2.2 的镜像代码未变。使用合成 H.264 和 AAC-ELD 发送端，保持单次连接 2,520 秒，中途未重新连接。约每 15 秒检查一次接收端时钟日志。降低录屏负载后，分段采集了 899.5 秒，配对 897 组标记。未录时段只有日志，未测量闪光与声音的偏差。首末一分钟的中位数分别是 −39.0 和 −37.6 毫秒，相差 1.4 毫秒。第 28–34 分钟的 360 组标记中，偏差中位数为 −44.8 毫秒，最大绝对偏差为 83.2 毫秒。
+
+The mirroring code was unchanged in 1.2.2. A synthetic H.264 and AAC-ELD sender kept a single connection open for 2,520 seconds. The receiver logged audio and video clock data roughly every 15 seconds. To limit recording load, 899.5 seconds were captured in windows, yielding 897 matched markers. Between windows only logs are available. The first and last minute medians were −39.0 and −37.6 ms, a change of 1.4 ms. Across the 360 matched markers in minutes 28–34, the median was −44.8 ms and the largest absolute offset was 83.2 ms.
+
+| 录制时间 / Minutes | 配对 / Pairs | 中位数 / Median (ms) | 绝对值 P95 / Absolute p95 (ms) | 最大绝对偏差 / Max absolute (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 0–2 | 120 | −40.5 | 66.9 | 136.0 |
+| 10–12 | 120 | −1.5 | 65.9 | 77.6 |
+| 20–22 | 120 | −46.0 | 69.8 | 280.0 |
+| 28–31 | 180 | −47.2 | 69.7 | 83.2 |
+| 31–34 | 180 | −42.3 | 70.8 | 77.2 |
+| 39–42 | 177 | −38.9 | 65.6 | 403.2 |
+
+各录制分钟通过持续偏移检查。仍有 3 个标记的绝对偏差超过 120 毫秒，最大的出现在约第 40 分钟。整轮日志出现 15 次音频积压清理。短时卡顿仍可能发生。发送端使用测试程序，未测量 iPhone 控制中心到实体电视的输出。
+
+The sampled minutes met the sustained-offset checks. Three individual markers exceeded 120 ms absolute offset, with the largest near minute 40. The log recorded 15 audio backlog resets during the session. Short glitches remain possible. This test used a synthetic client. An iPhone mirroring to a physical TV was not measured.

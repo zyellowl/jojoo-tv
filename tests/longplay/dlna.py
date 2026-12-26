@@ -41,7 +41,7 @@ class Source(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-async def run(device, seconds, folder, spot):
+async def run(device, seconds, folder, spot, light):
     d = DmrDevice(device, None)
     if device.friendly_name != "jojoo":
         raise RuntimeError("Unexpected renderer")
@@ -78,9 +78,9 @@ async def run(device, seconds, folder, spot):
                 "screenrecord",
                 "start",
                 "--fps",
-                "30",
+                "24" if light else "30",
                 "--size",
-                "320x180",
+                "160x90" if light else "320x180",
                 "--time-limit",
                 str(span + 15),
                 str(path.resolve()),
@@ -143,7 +143,7 @@ async def main(args):
         with http.server.ThreadingHTTPServer(("127.0.0.1", 18086), serve) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
-                await run(device, args.seconds, args.output, args.spot)
+                await run(device, args.seconds, args.output, args.spot, args.light)
             finally:
                 server.shutdown()
     finally:
@@ -158,6 +158,9 @@ if __name__ == "__main__":
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--seconds", type=int, default=2520)
     parser.add_argument("--spot", action="store_true")
+    parser.add_argument(
+        "--light", action="store_true", help="Record at 160x90 and 24 fps"
+    )
     args = parser.parse_args()
     if not 30 <= args.seconds <= 10780:
         parser.error("Use 30 to 10780 seconds")
