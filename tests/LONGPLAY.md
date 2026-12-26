@@ -6,6 +6,32 @@
 
 **Scope** The full three-hour offline decode and simulated clocks passed. Physical TV checks covered installation and discovery in standby. A three-hour measurement of a TV panel and speakers remains outstanding.
 
+## 1.2.3 连续实播结果 / Continuous playback results
+
+**第 28–34 分钟**　1.2.3 的最后一轮从头播放，未跳转。这个区间配对 359 组标记，录屏中声音晚了约 107 毫秒（中位数），绝对偏差第 95 百分位为 135.1 毫秒。没有出现越播越大的趋势。固定偏差仍然明显，无法从模拟器录制结果推断某台电视的实际延迟。
+
+**Minutes 28–34** In the final 1.2.3 run, 359 pairs in this interval had a median of 107 ms late audio and a 95th percentile absolute offset of 135.1 ms. There was no progressive drift in this window. A substantial baseline offset remained. Emulator output cannot establish the delay of a particular television.
+
+| 视频 App 投屏 / DLNA | 1.2.1 | 1.2.3 |
+| --- | ---: | ---: |
+| 播放位置 / Last media position | 42:03 | 42:18 |
+| 录屏 / Capture | 320×180, 30 fps | 160×90, 24 fps |
+| 配对总数 / Matches | 2,514 | 2,527 |
+| 首分钟中位数 / First 60 s | −12.8 ms | −117.7 ms |
+| 末分钟中位数 / Last 60 s | −20.9 ms | −103.4 ms |
+| 首末变化 / End minus start | −8.1 ms | +14.3 ms |
+| 全程中位数 / Overall median | −10.1 ms | −105.0 ms |
+| 全程绝对偏差 P95 / Absolute p95 | 70.6 ms | 134.7 ms |
+| 最大绝对偏差 / Maximum absolute | 416.6 ms | 385.1 ms |
+| 绝对偏差 ≥120 ms 的标记 / Markers | 80 | 540 |
+| 绝对偏差 >200 ms 的标记 / Markers | 46 | 3 |
+| 短时告警段数 / Short-term alerts | 9 | 24 |
+| 音频缺口校正 / Gap signals | 5/5 | 5/5 |
+
+1.2.3 最后一轮运行 2,540 秒，录制 2,529.9 秒。片源启动后未再进入缓冲状态。设备时钟跟踪触发 7 次。42 个完整分钟的中位数均通过持续偏移检查，但 540 组标记至少偏差 120 毫秒，最长连续 16 组。1.2.3 在本轮出现的极端错位较少，绝对时间差的中位数和短时告警数量却更高。两轮录屏设置和初始延迟不同，不能据此判定版本间绝对延迟的改善幅度。参见[逐分钟统计](longplay/minutes.csv)。
+
+The last 1.2.3 session ran for 2,540 seconds with 2,529.9 seconds captured. No rebuffering was logged after startup. The output-clock guard engaged seven times. All 42 full minutes met the sustained-offset checks, but 540 markers reached 120 ms absolute offset, with a longest run of 16. The 1.2.3 run had fewer extreme outliers, a higher absolute median offset and more short-term alerts. Capture settings and baseline delays differed. These results do not establish that one version has lower absolute latency than the other. See [per-minute data](longplay/minutes.csv).
+
 ## 视频投屏的设备时钟 / DLNA output clock
 
 1.2.1 连续实播时，在约 32 分 25 秒到 32 分 36 秒的 11 组标记上，录屏中的声音连续晚了至少 120 毫秒，最大 298 毫秒。查看播放器时钟实现后发现，Media3 1.9.4 的 AudioTimestampPoller 在时钟稳定后，常规轮询间隔为 10 秒。在延迟变化后，播放器可能暂时沿用旧的音频位置估计。
