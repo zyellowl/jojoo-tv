@@ -1,6 +1,12 @@
 # 版本记录 / Changelog
 
-## [1.2.2](https://github.com/zyellowl/jojoo-tv/releases/tag/v1.2.2) · 2026-12-26
+## [1.2.3](https://github.com/zyellowl/jojoo-tv/releases/tag/v1.2.3) · 2026-12-26
+
+- 视频 App 投屏增加 PCM 缓冲容量，降低解码短暂停顿时音频队列耗尽的风险。缓冲暂停后清空旧的延迟读数，允许已校准的音轨立即重新核对时钟。跳转、清空音轨或切换片源仍会重新校准。
+- DLNA playback requests more PCM buffer capacity to reduce audio starvation during short decoder stalls. A pause clears old latency readings while retaining the track’s calibration status. Flushing or replacing the track starts calibration from scratch.
+- 包含 1.2.1 和 1.2.2 的同步修复。Includes the sync fixes in both test builds below. [测试记录 / Test results](tests/LONGPLAY.md)
+
+## [1.2.2](https://github.com/zyellowl/jojoo-tv/commit/2e1de85) · 2026-12-26 · 测试版本 / Test build
 
 - 对视频 App 投屏的普通 PCM 输出，每隔约 100 毫秒复查设备时钟。当音频设备的延迟突然变化时，连续确认三个读数后临时跟随设备的实际进度。保留 1.2.1 的长片和镜像改动。
 - For regular PCM output during DLNA playback, recheck the device clock about every 100 ms. After three consistent readings confirm a change in output delay, temporarily follow the updated playout position. Includes the long-playback and mirroring changes from 1.2.1.

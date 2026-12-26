@@ -30,9 +30,9 @@ python tests/longplay/dlna.py "$work/media" "$work/positions" --spot
 python tests/longplay/measure.py "$work/positions" --spot
 ```
 
-在 DLNA 连续测试命令末尾加 `--light` 可用 160×90、24 fps 录屏。接收端仍播放同一部 640×360、25 fps 的影片。播放进度和标记配对规则不变。
+1.2.3 最后一轮使用 `--seconds 2540 --light`。在 DLNA 连续测试命令末尾加 `--light` 可用 160×90、24 fps 录屏。接收端仍播放同一部 640×360、25 fps 的影片。播放进度和标记配对规则不变。
 
-Append `--light` to the continuous DLNA command for 160×90 capture at 24 fps. Playback stays at 640×360 and 25 fps. The progress and marker checks are unchanged.
+The last 1.2.3 run used `--seconds 2540 --light`. Append `--light` to the continuous DLNA command for 160×90 capture at 24 fps. Playback stays at 640×360 and 25 fps. The progress and marker checks are unchanged.
 
 ## 全片解码与时钟验证 / Full decode and clock checks
 

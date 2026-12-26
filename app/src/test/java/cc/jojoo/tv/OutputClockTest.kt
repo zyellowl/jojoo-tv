@@ -81,4 +81,19 @@ class OutputClockTest {
             }
         }
     }
+
+    @Test fun pauseKeepsCalibrationButNeverUsesOldSamplesOrDelay() {
+        lock()
+        repeat(5) { read(2_000_000L + it * 100_000, -180_000) }
+        assertTrue(clock.correcting)
+        clock.pause()
+        assertFalse(clock.correcting)
+        repeat(3) {
+            read(2_500_000L + it * 100_000, -250_000)
+            assertEquals(it == 2, clock.correcting)
+        }
+        clock.reset()
+        repeat(5) { read(1_000_000L + it * 100_000, -250_000) }
+        assertFalse(clock.correcting)
+    }
 }

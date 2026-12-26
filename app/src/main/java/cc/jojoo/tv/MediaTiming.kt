@@ -145,9 +145,15 @@ internal class OutputClock {
     val correcting get() = correctionOriginUs != null
 
     fun reset() {
+        aligned = false
+        pause()
+    }
+
+    // AudioTrack.pause() keeps the same PCM timeline. Discard every old
+    // reading, retaining only the fact that this track previously agreed.
+    fun pause() {
         lastStampUs = Long.MIN_VALUE
         stableSamples = 0
-        aligned = false
         correctionOriginUs = null
         lastPositionUs = 0
     }

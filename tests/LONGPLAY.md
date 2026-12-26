@@ -1,4 +1,4 @@
-# jojoo 1.2.2 · 长片音画同步 / Long playback
+# jojoo 1.2.3 · 长片音画同步 / Long playback
 
 2026-12-26 · [复现步骤 / Reproduce](longplay/README.md) · [1.2.0 对照 / Prior tests](SYNC.md)
 
@@ -22,7 +22,7 @@ FFprobe 对同一部三小时 HLS 测试片解码。片源为 640×360、25 fps 
 
 FFprobe decoded a three-hour HLS video with a repeating 32-second pattern, H.264 at 640×360 and 25 fps, and 48 kHz stereo AAC. Ten groups of missing audio packets leave 128 ms gaps in the timestamps. The runner used 270,002 video timestamps and 506,190 audio frames with their sample counts, testing each version of the clock code against the same input.
 
-| 检查 / Check | 1.2.0 | 1.2.1 / 1.2.2 |
+| 检查 / Check | 1.2.0 | 1.2.1–1.2.3 |
 | --- | ---: | ---: |
 | 缺口校正信号 / Gap signals | 10/10 | 10/10 |
 | 最长检测时间 / Max media time to signal | 85.334 ms | 85.334 ms |
@@ -41,13 +41,25 @@ The recorder captures a flash and tone with matching IDs. Positive offsets mean 
 
 ### DLNA · 同一部影片连续播放 / Continuous playback from the start
 
-全程由独立控制器每约 10 秒核实一次播放位置，没有手动跳转。测试时长 2,530 秒。影片前 42 分钟含五处 128 毫秒音频缺口。连续三个或更多同向标记偏差达到 120 毫秒记为一次短时告警。短时告警和分钟中位数分开报告。
+全程由独立控制器每约 10 秒核实一次播放位置，没有手动跳转。测试目标约 42 分钟。影片前 42 分钟含五处 128 毫秒音频缺口。连续三个或更多同向标记偏差达到 120 毫秒记为一次短时告警。短时告警和分钟中位数分开报告。
 
-An independent controller polled progress roughly every ten seconds for a target of 2,530 seconds, with no manual seeking. The first 42 minutes contain five 128 ms audio gaps. Three or more consecutive offsets of at least 120 ms in the same direction count as one short-term alert. These are reported separately from minute medians.
+An independent controller polled progress roughly every ten seconds for a target of about 42 minutes, with no manual seeking. The first 42 minutes contain five 128 ms audio gaps. Three or more consecutive offsets of at least 120 ms in the same direction count as one short-term alert. These are reported separately from minute medians.
 
 1.2.1 用 320×180、30 fps 录屏。1.2.2 首轮沿用这套录制设置，约第 19 分钟反复缓冲，播放进度落后约 27 秒。控制器按 20 秒的限制中止，判为未通过，中断前的结果单独记录。此轮已完成的 6 段录屏共配对 1,073 组，5 组偏差绝对值达到 120 毫秒，没有连续三个标记超限。
 
 Version 1.2.1 used 320×180 capture at 30 fps. On the first 1.2.2 run with the same capture settings, repeated buffering near minute 19 led to a 27-second progress deficit. The controller stopped the run at its 20-second tolerance. This was a failed run. The six completed recordings had 1,073 matches, five individual offsets of at least 120 ms and no runs of three.
+
+1.2.2 第二轮以 160×90、24 fps 录屏，未改变片源和判定阈值。第 31 分钟前后出现多次缓冲，录屏第 32 分钟的时间差中位数为 −93 毫秒，相对首分钟变化超过 60 毫秒。随后恢复，约第 33 分钟模拟器退出。此轮未通过。在已完成的 11 个窗口、1,971 组配对中，21 组绝对偏差达到 120 毫秒，最大 631.8 毫秒。
+
+The next 1.2.2 run used 160×90 at 24 fps, with the same source and thresholds. Repeated buffering near minute 31 coincided with a minute median of −93 ms, a change of more than 60 ms from the first minute. Playback recovered, then the emulator exited after about 33 minutes. This run failed. Among 1,971 matches in 11 completed windows, 21 absolute offsets reached 120 ms, with a maximum of 631.8 ms.
+
+1.2.3 将普通 PCM 最小缓冲容量请求从 250 毫秒提高到 600 毫秒。缓冲时短暂停止同一音轨，清空旧的时间戳和补偿值，保留该音轨曾经对齐的状态，允许用三个新的连续读数重新跟踪延迟。清空音轨时仍会完全重置。此改动不影响直通、硬件卸载和屏幕镜像。
+
+Version 1.2.3 raises the requested minimum PCM buffer capacity from 250 to 600 ms. On pause, the same track discards old timestamps and corrections but retains its calibration status. Three fresh readings can then re-establish tracking. A flush still resets all state. Passthrough, offload and mirroring are unaffected.
+
+1.2.3 首轮在播放进度到达 26 分 29 秒后模拟器关闭。录屏中 1,585 组标记的中位数为 −107.8 毫秒，绝对偏差第 95 百分位为 139.3 毫秒，有 34 段短时告警。首末一分钟中位数相差 12.2 毫秒。这轮有明显的初始延迟，未达到目标时长，不能据此判断半小时后的情况。
+
+The emulator exited after reaching media position 26:29 in the first 1.2.3 run. Across 1,585 pairs, the median was −107.8 ms and the 95th percentile absolute offset was 139.3 ms. There were 34 short-term alerts. The first and last minute medians differed by 12.2 ms. The initial offset was substantial. This incomplete run cannot establish behavior beyond 30 minutes.
 
 ### 1.2.1 · 早期连续播放 / Interrupted continuous runs
 
@@ -79,9 +91,9 @@ Each seek in the same movie was followed by a roughly three-second wait and 36 s
 
 ### 1.2.1 · AirPlay · 连续镜像 42 分钟 / 42-minute mirror session
 
-1.2.2 的镜像代码未变。使用合成 H.264 和 AAC-ELD 发送端，保持单次连接 2,520 秒，中途未重新连接。约每 15 秒检查一次接收端时钟日志。降低录屏负载后，分段采集了 899.5 秒，配对 897 组标记。未录时段只有日志，未测量闪光与声音的偏差。首末一分钟的中位数分别是 −39.0 和 −37.6 毫秒，相差 1.4 毫秒。第 28–34 分钟的 360 组标记中，偏差中位数为 −44.8 毫秒，最大绝对偏差为 83.2 毫秒。
+1.2.2 和 1.2.3 的镜像代码未变。使用合成 H.264 和 AAC-ELD 发送端，保持单次连接 2,520 秒，中途未重新连接。约每 15 秒检查一次接收端时钟日志。降低录屏负载后，分段采集了 899.5 秒，配对 897 组标记。未录时段只有日志，未测量闪光与声音的偏差。首末一分钟的中位数分别是 −39.0 和 −37.6 毫秒，相差 1.4 毫秒。第 28–34 分钟的 360 组标记中，偏差中位数为 −44.8 毫秒，最大绝对偏差为 83.2 毫秒。
 
-The mirroring code was unchanged in 1.2.2. A synthetic H.264 and AAC-ELD sender kept a single connection open for 2,520 seconds. The receiver logged audio and video clock data roughly every 15 seconds. To limit recording load, 899.5 seconds were captured in windows, yielding 897 matched markers. Between windows only logs are available. The first and last minute medians were −39.0 and −37.6 ms, a change of 1.4 ms. Across the 360 matched markers in minutes 28–34, the median was −44.8 ms and the largest absolute offset was 83.2 ms.
+The mirroring code was unchanged in 1.2.2 and 1.2.3. A synthetic H.264 and AAC-ELD sender kept a single connection open for 2,520 seconds. The receiver logged audio and video clock data roughly every 15 seconds. To limit recording load, 899.5 seconds were captured in windows, yielding 897 matched markers. Between windows only logs are available. The first and last minute medians were −39.0 and −37.6 ms, a change of 1.4 ms. Across the 360 matched markers in minutes 28–34, the median was −44.8 ms and the largest absolute offset was 83.2 ms.
 
 | 录制时间 / Minutes | 配对 / Pairs | 中位数 / Median (ms) | 绝对值 P95 / Absolute p95 (ms) | 最大绝对偏差 / Max absolute (ms) |
 | --- | ---: | ---: | ---: | ---: |

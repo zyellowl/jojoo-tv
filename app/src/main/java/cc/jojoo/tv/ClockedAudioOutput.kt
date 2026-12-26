@@ -10,12 +10,21 @@ import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutput
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
+import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 
 @UnstableApi
 internal class ClockedAudioProvider(context: Context) : ForwardingAudioOutputProvider(
-    AudioTrackAudioOutputProvider.Builder(context).build()
+    AudioTrackAudioOutputProvider.Builder(context)
+        // A few hundred milliseconds of decoder starvation should not empty
+        // the PCM queue. Leave passthrough and offload sizing unchanged.
+        .setAudioTrackBufferSizeProvider(
+            DefaultAudioTrackBufferSizeProvider.Builder()
+                .setMinPcmBufferDurationUs(600_000)
+                .build()
+        )
+        .build()
 ) {
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
         val output = super.getAudioOutput(config)
@@ -48,7 +57,8 @@ private class ClockedAudioOutput(output: AudioTrackAudioOutput) : ForwardingAudi
 
     override fun pause() {
         playing = false
-        resetClock()
+        clock.pause()
+        pollAtUs = 0
         super.pause()
     }
 

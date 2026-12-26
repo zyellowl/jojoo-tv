@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import contextlib
 import datetime
 import functools
 import http.server
@@ -147,9 +148,11 @@ async def main(args):
             finally:
                 server.shutdown()
     finally:
-        log.terminate()
+        with contextlib.suppress(ProcessLookupError):
+            log.terminate()
         await log.wait()
-        adb("forward", "--remove", "tcp:" + port)
+        with contextlib.suppress(subprocess.CalledProcessError):
+            adb("forward", "--remove", "tcp:" + port)
 
 
 if __name__ == "__main__":
