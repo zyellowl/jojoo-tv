@@ -61,7 +61,6 @@ class MainActivity : Activity(), SurfaceHolder.Callback, AirPlayCallback {
 
     private fun showWaiting() = runOnUiThread {
         resetVideoAspectRatio()
-        AvSync.reset()
         overlay.visibility = View.VISIBLE
     }
 
@@ -164,6 +163,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, AirPlayCallback {
 
     override fun onConnected() {
         Log.i(TAG, "AirPlay client connected")
+        AvSync.reset()
         decoder?.onSessionConnected()
     }
 

@@ -1,6 +1,6 @@
 # 复现投屏测试
 
-[1.1.0 实测记录 / Test results](STANDBY.md)
+[1.2.0 音画同步 / A/V sync](SYNC.md) · [1.1.0 待命测试 / Standby](STANDBY.md)
 
 ## 测试拓扑
 
@@ -14,7 +14,7 @@
 ```sh
 export ANDROID_SERIAL=emulator-5562
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
-adb install --no-incremental -r jojoo-1.1.0.apk
+adb install --no-incremental -r jojoo-1.2.0.apk
 adb shell am start -W -n cc.jojoo.tv/.CastActivity
 adb shell pm path cc.jojoo.tv
 adb shell dumpsys window | grep mCurrentFocus

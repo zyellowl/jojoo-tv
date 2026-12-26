@@ -3,6 +3,7 @@ package dev.aquiles.airplayandroidtv
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.AudioTimestamp
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.media.MediaCodecInfo
@@ -11,12 +12,15 @@ import java.nio.ByteBuffer
 
 /**
  * Decodes AirPlay mirror audio (AAC-ELD / AAC-LC / ALAC) and plays it via [AudioTrack],
- * scheduled with the same [AvSync] clock as video.
+ * jojoo: retain partial writes and steer video from measured audio output.
  */
 class AirPlayAudioPlayer {
 
     private var codec: MediaCodec? = null
     private var audioTrack: AudioTrack? = null
+    private val timestamp = AudioTimestamp()
+    private var pending = PendingPcm(SAMPLE_RATE, CHANNELS * 2)
+    private var lastReport = 0L
     private var compressionType = 0
     private var configured = false
 
@@ -44,6 +48,7 @@ class AirPlayAudioPlayer {
         val presentationTimeUs = if (remoteNtpNs > 0L) remoteNtpNs / 1_000L else 0L
 
         try {
+            audioTrack?.let { drainPcm(it) }
             drainOutput(decoder)
 
             var inputIndex = decoder.dequeueInputBuffer(INPUT_TIMEOUT_US)
@@ -68,10 +73,7 @@ class AirPlayAudioPlayer {
     fun flush() {
         try {
             codec?.flush()
-            audioTrack?.pause()
-            audioTrack?.flush()
-            audioTrack?.play()
-            AvSync.reset()
+            audioTrack?.let { restartTrack(it) }
         } catch (e: Exception) {
             Log.w(TAG, "Audio flush failed", e)
         }
@@ -83,6 +85,7 @@ class AirPlayAudioPlayer {
     }
 
     private fun releaseLocked() {
+        pending.reset()
         configured = false
         compressionType = 0
         runCatching { codec?.stop() }
@@ -149,6 +152,8 @@ class AirPlayAudioPlayer {
     }
 
     private fun createAudioTrack(sampleRate: Int, channels: Int) {
+        pending = PendingPcm(sampleRate, channels * 2)
+        AvSync.reset()
         val channelMask = if (channels == 1) {
             AudioFormat.CHANNEL_OUT_MONO
         } else {
@@ -195,7 +200,8 @@ class AirPlayAudioPlayer {
                     val outputFormat = decoder.outputFormat
                     val sampleRate = outputFormat.number(MediaFormat.KEY_SAMPLE_RATE, SAMPLE_RATE)
                     val channels = outputFormat.number(MediaFormat.KEY_CHANNEL_COUNT, CHANNELS)
-                    if (sampleRate > 0 && channels > 0) {
+                    if (sampleRate > 0 && channels in 1..2 &&
+                        (sampleRate != pending.rate || channels * 2 != pending.frameBytes)) {
                         runCatching { audioTrack?.release() }
                         createAudioTrack(sampleRate, channels)
                     }
@@ -203,7 +209,8 @@ class AirPlayAudioPlayer {
                 }
                 else -> {
                     if (outputIndex >= 0) {
-                        if (info.size > 0) {
+                        try {
+                            if (info.size <= 0) continue
                             decoder.getOutputBuffer(outputIndex)?.let { pcm ->
                                 val chunk = ByteArray(info.size)
                                 pcm.position(info.offset)
@@ -211,18 +218,58 @@ class AirPlayAudioPlayer {
                                 pcm.get(chunk)
                                 writeTimed(chunk, info.presentationTimeUs * 1_000L)
                             }
+                        } finally {
+                            decoder.releaseOutputBuffer(outputIndex, false)
                         }
-                        decoder.releaseOutputBuffer(outputIndex, false)
                     }
                 }
             }
         }
     }
 
+    private fun restartTrack(track: AudioTrack) {
+        pending.reset()
+        AvSync.reset()
+        track.pause()
+        track.flush()
+        track.play()
+    }
+
     private fun writeTimed(chunk: ByteArray, remoteNs: Long) {
         val track = audioTrack ?: return
-        val playAtNs = AvSync.mapToLocalPlaybackNs(remoteNs)
-        track.write(ByteBuffer.wrap(chunk), chunk.size, AudioTrack.WRITE_NON_BLOCKING, playAtNs)
+        if (!pending.offer(chunk, remoteNs)) {
+            // A stalled output must not add unbounded delay to a live mirror.
+            Log.w(TAG, "Audio backlog exceeded 200 ms, resuming at live edge")
+            restartTrack(track)
+            if (!pending.offer(chunk, remoteNs)) return
+        }
+        drainPcm(track)
+    }
+
+    private fun drainPcm(track: AudioTrack) {
+        val ok = pending.drain({ data, start, length ->
+            track.write(data, start, length, AudioTrack.WRITE_NON_BLOCKING)
+        }) { pts, written ->
+            val hasStamp = track.getTimestamp(timestamp)
+            val now = System.nanoTime()
+            val valid = hasStamp && now - timestamp.nanoTime in -50_000_000L..250_000_000L &&
+                timestamp.framePosition in 0..written
+            val head = if (valid) timestamp.framePosition else track.playbackHeadPosition.toLong() and 0xffffffffL
+            val baseNs = if (valid) timestamp.nanoTime else now
+            val queuedFrames = (written - head) and 0xffffffffL
+            if (queuedFrames <= pending.rate) {
+                val audibleNs = baseNs + queuedFrames * 1_000_000_000L / pending.rate
+                AvSync.audio(pts, audibleNs, now)
+                if (now - lastReport >= 15_000_000_000L) {
+                    Log.i("jojoo-sync", "mirror written=$written timestamp=$valid queueMs=${(audibleNs - now) / 1_000_000}")
+                    lastReport = now
+                }
+            }
+        }
+        if (!ok) {
+            Log.w(TAG, "Audio write failed, resetting track")
+            restartTrack(track)
+        }
     }
 
     private fun isValidFrame(data: ByteArray): Boolean {

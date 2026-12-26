@@ -90,7 +90,16 @@ internal class MirrorReceiver(private val context: Context, private val handler:
         }
         val output = sink
         if (output == null) {
-            // Preserve the codec headers and first keyframe while the TV creates the Surface.
+            // UxPlay prepends the parameter sets to a new keyframe. Start there
+            // instead of replaying the very first seconds after a manual launch.
+            if (data.size >= 5 && data[0].toInt() == 0 && data[1].toInt() == 0 &&
+                data[2].toInt() == 0 && data[3].toInt() == 1) {
+                val first = data[4].toInt()
+                if (if (isH265) (first ushr 1) and 63 == 32 else first and 31 == 7) {
+                    queue.clear()
+                    bytes = 0
+                }
+            }
             if (queue.size < 120 && data.size <= 4*1024*1024 - bytes) {
                 queue.add(Frame(data,isH265,remoteNtpNs))
                 bytes += data.size

@@ -7,6 +7,7 @@ import android.util.Log
 import android.view.Surface
 import java.nio.ByteBuffer
 
+// Modified for jojoo: release old sessions and schedule frames against audio output.
 class AirPlayDecoder(private val surface: Surface) {
 
     private var codec: MediaCodec? = null
@@ -16,6 +17,8 @@ class AirPlayDecoder(private val surface: Surface) {
     private var sessionStartedNs = 0L
     private var firstVideoDataNs = 0L
     private var firstOutputNs = 0L
+    private var lastRenderNs = 0L
+    private var lastSyncLogNs = 0L
     private var accessUnitCount = 0L
     private var queuedInputCount = 0L
     private var renderedOutputCount = 0L
@@ -39,9 +42,7 @@ class AirPlayDecoder(private val surface: Surface) {
 
     @Synchronized
     fun onSessionDisconnected() {
-        logDiagnosticSummary("disconnected")
-        pendingInput = null
-        sessionActive = false
+        release()
     }
 
     fun onVideoData(
@@ -180,7 +181,7 @@ class AirPlayDecoder(private val surface: Surface) {
 
         var inputIndex = c.dequeueInputBuffer(INPUT_TIMEOUT_US)
         if (inputIndex < 0) {
-            drainVideoOutputs(c)
+            drainVideoOutputs(c, presentationTimeUs)
             inputIndex = c.dequeueInputBuffer(INPUT_TIMEOUT_US)
         }
         if (inputIndex < 0) {
@@ -217,7 +218,7 @@ class AirPlayDecoder(private val surface: Surface) {
         buf.put(data, 0, len)
         c.queueInputBuffer(inputIndex, 0, len, presentationTimeUs, 0)
         queuedInputCount++
-        drainVideoOutputs(c)
+        drainVideoOutputs(c, presentationTimeUs)
         return FeedResult.QUEUED
     }
 
@@ -267,7 +268,7 @@ class AirPlayDecoder(private val surface: Surface) {
         }
     }
 
-    private fun drainVideoOutputs(codec: MediaCodec) {
+    private fun drainVideoOutputs(codec: MediaCodec, newestUs: Long) {
         val info = MediaCodec.BufferInfo()
         while (true) {
             when (val outputIndex = codec.dequeueOutputBuffer(info, 0)) {
@@ -278,7 +279,6 @@ class AirPlayDecoder(private val surface: Surface) {
                 else -> {
                     if (outputIndex >= 0) {
                         if (info.size > 0) {
-                            renderedOutputCount++
                             if (firstOutputNs == 0L) {
                                 firstOutputNs = SystemClock.elapsedRealtimeNanos()
                                 startupLog(
@@ -287,8 +287,21 @@ class AirPlayDecoder(private val surface: Surface) {
                                         "size=${info.size} ptsUs=${info.presentationTimeUs} flags=${info.flags}"
                                 )
                             }
-                            val playAtNs = AvSync.mapToLocalPlaybackNs(info.presentationTimeUs * 1_000L)
-                            if (playAtNs <= System.nanoTime()) {
+                            val now = System.nanoTime()
+                            val playAtNs = AvSync.mapToLocalPlaybackNs(info.presentationTimeUs * 1_000L, now)
+                            // Discard late decoded pictures only if newer input is available.
+                            if (now - playAtNs > 100_000_000L && newestUs - info.presentationTimeUs > 80_000 &&
+                                now - lastRenderNs in 0..200_000_000L) {
+                                codec.releaseOutputBuffer(outputIndex, false)
+                                continue
+                            }
+                            renderedOutputCount++
+                            lastRenderNs = now
+                            if (now - lastSyncLogNs >= 15_000_000_000L) {
+                                Log.i("jojoo-sync", "mirror video leadMs=${(playAtNs - now) / 1_000_000}")
+                                lastSyncLogNs = now
+                            }
+                            if (playAtNs <= now) {
                                 codec.releaseOutputBuffer(outputIndex, true)
                             } else {
                                 codec.releaseOutputBuffer(outputIndex, playAtNs)
@@ -378,6 +391,8 @@ class AirPlayDecoder(private val surface: Surface) {
         sessionStartedNs = SystemClock.elapsedRealtimeNanos()
         firstVideoDataNs = 0L
         firstOutputNs = 0L
+        lastRenderNs = 0L
+        lastSyncLogNs = 0L
         accessUnitCount = 0L
         queuedInputCount = 0L
         renderedOutputCount = 0L

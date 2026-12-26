@@ -1,7 +1,13 @@
 """Exercise this Mac's dedicated jojooTV test AVD with a synthetic H.264 pattern."""
 import io
 import pathlib
+import re
+import select
 import signal
+import socket
+import struct
+import threading
+from contextlib import contextmanager, ExitStack
 import subprocess
 import sys
 import tempfile
@@ -24,14 +30,57 @@ def screen():
     return Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("L")
 
 
-def exercise(sender, port, directory, background):
+@contextmanager
+def test_audio(enabled):
+    """Some AVDs route emu redir to a different virtual NIC than the TV uses."""
+    if not enabled:
+        yield
+        return
+    with ExitStack() as stack:
+        ports = {}
+        for port in (17103, 17104):
+            sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+            sock.bind(("127.0.0.1", port))
+            ports[sock] = port
+        pipe = stack.enter_context(subprocess.Popen(
+            ["adb", "-s", "emulator-5562", "shell", "-T",
+             "CLASSPATH=/data/local/tmp/jojoo-avprobe.dex app_process / AudioProbe"],
+            stdin=subprocess.PIPE))
+        stop = threading.Event()
+
+        def forward():
+            while not stop.is_set() and pipe.poll() is None:
+                for sock in select.select(list(ports), [], [], 0.2)[0]:
+                    buf = sock.recv(4096)
+                    pipe.stdin.write(struct.pack("!HH", ports[sock], len(buf)) + buf)
+                    pipe.stdin.flush()
+
+        worker = threading.Thread(target=forward, daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            worker.join(timeout=2)
+            if pipe.poll() is None:
+                pipe.stdin.write(b"\0\0")
+                pipe.stdin.close()
+
+
+def audio_reports():
+    log = adb("logcat", "-d", "-s", "jojoo-sync:I")
+    return sum(int(n) > 441_000 for n in re.findall(rb"mirror written=(\d+)", log))
+
+
+def exercise(sender, port, directory, background, audio):
     time.sleep(2)
     standby = None if background else screen().tobytes()
     for session in (1, 2):
         print(f"第 {session} 次镜像连接，正在检查棋盘格画面…", flush=True)
+        initial = audio_reports() if audio else 0
         # The sender only receives the loopback ADB port and synthetic test data.
         client = subprocess.Popen([
-            sender, "-test", "-no-audio", "-target", "127.0.0.1", "-port", port,
+            sender, "-test", *([] if audio else ["-no-audio"]), "-target", "127.0.0.1", "-port", port,
             "-s", "1280x720@24", "-video-codec", "h264", "-creds", "test.json"
         ], cwd=directory, stdin=subprocess.DEVNULL)
         try:
@@ -49,7 +98,9 @@ def exercise(sender, port, directory, background):
                 bright |= delta > 80
                 dark |= delta < -80
                 if bright and dark:
-                    time.sleep(2)
+                    time.sleep(17 if audio else 2)
+                    if audio:
+                        assert audio_reports() > initial, "未检测到新的持续音频输出"
                     break
             assert bright and dark, "未检测到明暗反转"
         finally:
@@ -73,6 +124,7 @@ def exercise(sender, port, directory, background):
 
 if __name__ == "__main__":
     background = "--background" in sys.argv
+    audio = "--audio" in sys.argv
     expected = b"tvlauncher" if background else b"cc.jojoo.tv/cc.jojoo.tv.CastActivity"
     if (adb("emu", "avd", "name").splitlines()[0] != b"jojooTV"
             or expected not in focus()):
@@ -84,8 +136,8 @@ if __name__ == "__main__":
         try:
             if not background:
                 adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
-            with tempfile.TemporaryDirectory() as temp:
-                exercise(binary, control, temp, background)
+            with tempfile.TemporaryDirectory() as temp, test_audio(audio):
+                exercise(binary, control, temp, background, audio)
         finally:
             adb("forward", "--remove", f"tcp:{control}")
             if b"cc.jojoo.tv/dev.aquiles.airplayandroidtv.MainActivity" in focus():

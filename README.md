@@ -1,6 +1,6 @@
 # jojoo · 给 Android TV 的局域网投屏接收器
 
-**简体中文**　·　[English](README.en.md)　·　[下载 APK](https://github.com/zyellowl/jojoo-tv/releases/latest)　·　[实测记录](tests/STANDBY.md)　·　[反馈问题](https://github.com/zyellowl/jojoo-tv/issues/new/choose)
+**简体中文**　·　[English](README.en.md)　·　[下载 APK](https://github.com/zyellowl/jojoo-tv/releases/latest)　·　[实测记录](tests/SYNC.md)　·　[反馈问题](https://github.com/zyellowl/jojoo-tv/issues/new/choose)
 
 把 jojoo 装在电视或电视盒子上，手机就能通过 **DLNA** 把视频交给电视播放。要分享整个屏幕，可以从 iPhone、iPad 或 Mac 发起 **AirPlay 屏幕镜像**。两种服务可以同时待命，电视一次显示一个投屏。
 
@@ -20,7 +20,7 @@ An open-source Android TV receiver for DLNA video and AirPlay screen mirroring. 
 
 ## 我的电视能装吗？
 
-当前版本 **1.1.0**，包名 `cc.jojoo.tv`。一个 APK 同时提供两种 ARM 架构，界面为简体中文，支持遥控器操作。
+当前版本 **1.2.0**，包名 `cc.jojoo.tv`。一个 APK 同时提供两种 ARM 架构，界面为简体中文，支持遥控器操作。
 
 | 设备或环境 | 系统和处理器 | 验证范围 |
 | --- | --- | --- |
@@ -38,19 +38,19 @@ adb shell getprop ro.product.cpu.abilist
 ```
 
 - **发送端** 支持 DLNA 控制器的 Android、iOS 或桌面应用，以及带「屏幕镜像」的 Apple 设备。项目尚未确认最低 iOS、iPadOS 或 macOS 版本，也未逐个验证商业视频 App。
-- **视频格式** AndroidX Media3 接收 MP4、HLS 和 DASH。实测覆盖 H.264 视频与静音 AAC 音轨的 MP4、HLS 点播。DASH、直播、有声音画同步、4K、HDR 和不同编码组合取决于设备与片源，尚未全面验证。
+- **视频格式** AndroidX Media3 接收 MP4、HLS 和 DASH。模拟器已验证 H.264/AAC 的 MP4 和 HLS 点播，并用带同步提示音的 HLS 片源测试音画偏移。DASH、直播、4K、HDR 和外接音响仍需按设备验证。
 - **网络** 手机和电视要能相互访问。电视可以接网线，手机可以用 Wi-Fi。访客网络、客户端隔离和禁止组播可能阻止发现。当前发现逻辑依赖私有 IPv4 地址。
 
 ## 安装和更新
 
-1. 从 [GitHub Releases](https://github.com/zyellowl/jojoo-tv/releases/latest) 下载 `jojoo-1.1.0.apk`。可在同一目录下载 `SHA256SUMS`，用 `shasum -a 256 -c SHA256SUMS` 核对。
+1. 从 [GitHub Releases](https://github.com/zyellowl/jojoo-tv/releases/latest) 下载 `jojoo-1.2.0.apk`。可在同一目录下载 `SHA256SUMS`，用 `shasum -a 256 -c SHA256SUMS` 核对。
 2. 用 U 盘或电视文件管理器打开 APK，按电视提示允许该来源安装。安装完成后，在电视应用列表打开一次 **jojoo**。不会卸载其他投屏软件。
 3. 等待页面显示电视的局域网地址，再在手机选择 **jojoo**。如果不希望电视自动切换画面，保持「显示在其他应用上层」关闭即可。建议先打开电视端，再从手机发起投屏。
 
 已启用且已授权 ADB 时，也可以把下方的 `TV_SERIAL` 换成 `adb devices` 里的目标设备。第二行会切换电视画面。
 
 ```sh
-adb -s TV_SERIAL install -r jojoo-1.1.0.apk
+adb -s TV_SERIAL install -r jojoo-1.2.0.apk
 adb -s TV_SERIAL shell am start -W -n cc.jojoo.tv/.CastActivity
 ```
 
@@ -74,6 +74,12 @@ adb -s TV_SERIAL shell am start -W -n cc.jojoo.tv/.CastActivity
 
 [待命设置截图](docs/images/settings.png) · [断流重试截图](docs/images/retry.png)
 
+## 音画不同步时会怎样？
+
+- **视频 App 投屏**　播放器对照音频采样数和片源时间戳。连续多帧偏差超过阈值时，重新对齐播放时钟。对可跳转的点播，若画面与音频时钟仍持续相差至少 150 毫秒，播放器会尝试从当前位置重新同步。两次尝试至少间隔 60 秒，每段视频最多两次。直播不会因此被跳转。
+- **屏幕镜像**　根据 Android 报告的音频输出进度调度画面。声卡缓冲区暂时写不下时，保留剩余音频并继续写入。积压超过 200 毫秒时清空过期队列，恢复实时播放。没有声音时，画面仍可以独立播放。
+- **如何判断**　如果从头到尾固定差一段时间，先用电视内置扬声器对照蓝牙或回音壁。如果播放越久偏差越大，请记录投屏方式、首次出现的时间、声音超前还是落后，以及暂停或跳转后的变化。[查看同步测试和局限](tests/SYNC.md)
+
 ## 断流时会发生什么？
 
 视频模式由电视直接拉流。手机停止轮询、取消订阅或订阅过期，都不会主动结束电视端播放。播放器遇到取片错误，或播放进度连续约 22 秒没有前进，会重建播放连接。重试间隔从 1 秒逐步增加到 15 秒，最多连续 10 次。稳定播放约 15 秒后重置次数。
@@ -85,7 +91,7 @@ adb -s TV_SERIAL shell am start -W -n cc.jojoo.tv/.CastActivity
 | 手机搜不到设备 | 电视是否已唤醒，是否首次打开过 jojoo，待命开关是否开启，手机本地网络权限及路由器组播设置 |
 | 找到设备但电视没切画面 | 先手动打开 jojoo。需要自动切换时再检查上层显示权限 |
 | 显示重试后依旧无法播放 | 检查片源地址是否仍有效，手机本地服务器是否在线，试用另一段普通 MP4 对照 |
-| 有画面但声音或速度异常 | 换清晰度、音轨或编码，提供系统版本和复现步骤。此前模拟器带音轨长测有计时偏差，详见[实测记录](tests/STANDBY.md) |
+| 有画面但声音或速度异常 | 换音轨或片源，比较电视扬声器和外接音响。请附上机型、系统版本、投屏方式和复现步骤 |
 
 ## 隐私与网络
 
